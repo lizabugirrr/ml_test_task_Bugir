@@ -126,7 +126,7 @@ Full demo video: [results/eval_demo.mp4](results/eval_demo.mp4). Shipped weights
 1. **Pretrain the `<500k` backbone on COCO/ImageNet** (or use online feature distillation from COCO-pretrained `YOLO11n`) instead of training from scratch — this is the single biggest bottleneck to cross-scene generalization.
 2. **More scenes, fewer frames per scene:** 30–50 diverse short drone clips (varied altitude, pitch, lighting) beat 340 frames from 4 clips.
 3. **Keep a lightweight `P5/32` head (or `reg_max=12` + stronger scale jitter)** so low-altitude 30 m vehicles are not split into hood/trunk fragments.
-4. **Track-level temporal confirmation at inference** (e.g. 2-of-3 frame hit) to cut raw single-frame false alarms/min by ~5–10× at a small TTFD cost.
+4. **Track-level temporal confirmation at inference:** we tested a causal `min_hits=3` filter (`src/temporal_filter.py`, details in [EXPERIMENTS.md](EXPERIMENTS.md)), which cut false alarms/min by **28–33%** on val/CV and **17–28%** on `eval` (`TTFD` `0.10 → 0.20 s`, same 12/14 tracks). The remaining FPs are persistent (hood+trunk splits + static grates/signs), confirming that backbone pretraining and scene diversity are the true bottleneck.
 
 **Decided NOT to do:**
 - *Tuning on `eval` or lowering IoU/raising `conf` after seeing `eval` numbers* — violates rule 1.

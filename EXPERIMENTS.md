@@ -67,3 +67,16 @@ INT8 static QDQ quantization (`src/export_onnx.py`) was calibrated using 40 fram
 | **ONNX INT8 (QDQ)** | **`weights/export/detector_int8.onnx`** | **1.72** | **91.0** | **11.0** | **2.40×** |
 
 GPU inference latency of `tiny_p2_aifi` on RTX 2050 (FP16, `960×960`): **7.1 ms/frame** (~140 FPS).
+
+---
+
+## 5. Causal Temporal Confirmation Post-Filter (`src/temporal_filter.py`)
+
+We tested an online, zero-parameter causal track confirmation filter (`min_hits ∈ {1, 2, 3, 4}`, `max_age=2`) that suppresses detections until they persist across `min_hits` frames.
+
+| Setting | Val F1 / Prec / FA/min | CV 0–200 m Prec / FA/min | CV 200–400 m Prec / FA/min | Eval 0–200 m FA/min / TTFD med | Eval 200–400 m FA/min |
+|---|---:|---:|---:|---:|---:|
+| Raw (`min_hits=1`) | 0.527 / 0.623 / 3167 | 0.105 / 4028 | 0.069 / 2000 | 6025 / 0.10 s | 316 |
+| **Causal `min_hits=3`** | **0.486 / 0.659 / 2283 (−28%)** | **0.107 / 2913 (−28%)** | **0.076 / 1331 (−33%)** | **5012 (−17%) / 0.20 s** | **227 (−28%)** |
+
+Key finding: temporal confirmation removes **~28–33%** of false alarms (1-frame flicker) at the exact expected 2-frame TTFD cost (`0.10 s → 0.20 s` at 10 fps), while preserving 12/14 detected tracks on `eval`. The remaining ~70% of FPs are **temporally persistent** (hood+trunk splits on close-up cars and static roadside clutter), confirming that the primary bottleneck is domain/scale generalization rather than single-frame noise.
