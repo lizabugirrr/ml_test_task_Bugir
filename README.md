@@ -2,6 +2,19 @@
 
 End-to-end pipeline to turn unlabelled drone video into a sub-500k-parameter single-class (`vehicle`) detector, evaluated separately at **0–200 m** and **200–400 m**. Side experiments, per-clip tables, and ONNX benchmarks live in [EXPERIMENTS.md](EXPERIMENTS.md).
 
+```mermaid
+flowchart LR
+    V["5 Pexels clips<br/>(trainA-D + eval)"] --> F["extract_frames.py<br/>5 fps train / 10 fps eval"]
+    F --> T["3-teacher SAHI<br/>YOLO11x + YOLO-World + RT-DETR-l"]
+    T --> C["clean_labels.py + visual audit<br/>LK optical flow + Hungarian tracking<br/>consensus/motion filter + manual edits"]
+    C -->|"trainA-D only (80/20 + 1s gap)"| TR["train.py (&lt;500k params)<br/>tiny_p2 vs tiny_p2_aifi"]
+    TR --> TH["select_threshold.py (val only)<br/>pick arch + best.pt + conf=0.26"]
+    TH --> CV["4-fold Leave-One-Clip-Out CV<br/>0-200 m &amp; 200-400 m"]
+    TH --> ONNX["export_onnx.py<br/>FP32 / FP16 / INT8 (train calib)"]
+    C -->|"eval clip (untouched)"| EV["evaluate.py + render.py<br/>metrics, frames, eval_demo.mp4"]
+    TH --> EV
+```
+
 ---
 
 ## 1. Data
