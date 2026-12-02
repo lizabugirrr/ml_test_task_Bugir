@@ -1,0 +1,20 @@
+{
+ "clip": "trainC",
+ "frames": 81,
+ "raw_candidates": 2780,
+ "baseline_boxes(conf>=0.30)": 2390,
+ "final_boxes": 2568,
+ "tracks_total": 179,
+ "tracks_kept": 109,
+ "vs_baseline": {
+  "removed": 138,
+  "added": 299,
+  "kept": 2252
+ },
+ "repairs": {
+  "interpolated_boxes": 89,
+  "size_fixed_boxes": 122,
+  "manual_removed": 46,
+  "manual_added": 0
+ }
+}

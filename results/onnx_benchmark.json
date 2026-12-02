@@ -1,0 +1,26 @@
+{
+ "weights": "runs/tiny_p2_aifi/weights/best.pt",
+ "params": 465779,
+ "imgsz": 960,
+ "models": {
+  "pt": {
+   "path": "runs/tiny_p2_aifi/weights/best.pt",
+   "size_mb": 1.36
+  },
+  "onnx_fp32": {
+   "path": "weights/export/detector_fp32.onnx",
+   "size_mb": 3.575,
+   "cpu_latency_ms": 217.9
+  },
+  "onnx_fp16": {
+   "path": "weights/export/detector_fp16.onnx",
+   "size_mb": 1.834,
+   "cpu_latency_ms": 176.0
+  },
+  "onnx_int8": {
+   "path": "weights/export/detector_int8.onnx",
+   "size_mb": 1.716,
+   "cpu_latency_ms": 91.0
+  }
+ }
+}

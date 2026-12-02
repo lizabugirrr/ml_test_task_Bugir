@@ -1,0 +1,40 @@
+# Tiny YOLO11-style detector for small aerial vehicles, < 500k parameters.
+# Changes vs. yolo11n (2.6M params):
+#   * channel widths cut: max 96 channels (yolo11n: 256 at P5), P5 block = 96 ch
+#   * detection heads moved one level up: P2/4, P3/8, P4/16 instead of P3, P4, P5,
+#     because far vehicles are ~10 px and vanish at stride 32. P5 is still computed
+#     (SPPF + C2PSA give scene context) but only feeds the neck.
+#   * DFL reg_max 16 -> 8 (box branch width 64 -> 32); boxes of <=100 px at stride
+#     4-16 do not need 16 distance bins.  This alone saved ~150k parameters.
+#   * single class
+nc: 1
+reg_max: 8
+backbone:
+  - [-1, 1, Conv, [16, 3, 2]]          # 0  P1/2
+  - [-1, 1, Conv, [32, 3, 2]]          # 1  P2/4
+  - [-1, 1, C3k2, [32, False, 0.25]]   # 2
+  - [-1, 1, Conv, [48, 3, 2]]          # 3  P3/8
+  - [-1, 1, C3k2, [64, False, 0.25]]   # 4
+  - [-1, 1, Conv, [80, 3, 2]]          # 5  P4/16
+  - [-1, 1, C3k2, [80, True]]          # 6
+  - [-1, 1, Conv, [96, 3, 2]]          # 7  P5/32
+  - [-1, 1, C3k2, [96, True]]          # 8
+  - [-1, 1, SPPF, [96, 5]]             # 9
+  - [-1, 1, C2PSA, [96]]               # 10
+head:
+  - [-1, 1, nn.Upsample, [None, 2, "nearest"]]
+  - [[-1, 6], 1, Concat, [1]]
+  - [-1, 1, C3k2, [64, False]]         # 13 P4
+  - [-1, 1, nn.Upsample, [None, 2, "nearest"]]
+  - [[-1, 4], 1, Concat, [1]]
+  - [-1, 1, C3k2, [48, False]]         # 16 P3
+  - [-1, 1, nn.Upsample, [None, 2, "nearest"]]
+  - [[-1, 2], 1, Concat, [1]]
+  - [-1, 1, C3k2, [32, False]]         # 19 P2 out
+  - [-1, 1, Conv, [32, 3, 2]]
+  - [[-1, 16], 1, Concat, [1]]
+  - [-1, 1, C3k2, [48, False]]         # 22 P3 out
+  - [-1, 1, Conv, [48, 3, 2]]
+  - [[-1, 13], 1, Concat, [1]]
+  - [-1, 1, C3k2, [64, False]]         # 25 P4 out
+  - [[19, 22, 25], 1, Detect, [nc]]    # Detect(P2, P3, P4)

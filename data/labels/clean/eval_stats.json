@@ -1,0 +1,20 @@
+{
+ "clip": "eval",
+ "frames": 306,
+ "raw_candidates": 969,
+ "baseline_boxes(conf>=0.30)": 845,
+ "final_boxes": 838,
+ "tracks_total": 64,
+ "tracks_kept": 14,
+ "vs_baseline": {
+  "removed": 36,
+  "added": 27,
+  "kept": 809
+ },
+ "repairs": {
+  "interpolated_boxes": 5,
+  "size_fixed_boxes": 23,
+  "manual_removed": 0,
+  "manual_added": 0
+ }
+}

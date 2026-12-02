@@ -1,0 +1,13 @@
+ultralytics==8.4.225
+opencv-python-headless
+numpy
+scipy
+pandas
+matplotlib
+lap
+tqdm
+ftfy
+git+https://github.com/ultralytics/CLIP.git  # needed by YOLO-World labeller
+onnx
+onnxslim
+onnxruntime

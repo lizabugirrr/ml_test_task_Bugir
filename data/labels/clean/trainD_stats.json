@@ -1,0 +1,20 @@
+{
+ "clip": "trainD",
+ "frames": 123,
+ "raw_candidates": 13838,
+ "baseline_boxes(conf>=0.30)": 7374,
+ "final_boxes": 9903,
+ "tracks_total": 819,
+ "tracks_kept": 256,
+ "vs_baseline": {
+  "removed": 1543,
+  "added": 4004,
+  "kept": 5831
+ },
+ "repairs": {
+  "interpolated_boxes": 630,
+  "size_fixed_boxes": 561,
+  "manual_removed": 264,
+  "manual_added": 0
+ }
+}

@@ -1,0 +1,48 @@
+{
+ "clip": "trainB",
+ "frames": 150,
+ "fps": 4.8,
+ "duration_s": 31.25,
+ "conf": 0.24000000000000005,
+ "imgsz": 960,
+ "iou_thr": 0.5,
+ "params": 465779,
+ "hfov_deg": 73.7,
+ "car_len_m": 4.5,
+ "gt_boxes_per_band": {
+  "0-200m": 872,
+  "200-400m": 1151,
+  ">400m": 660
+ },
+ "bands": {
+  "0-200m": {
+   "TP": 29,
+   "FN": 843,
+   "FP": 683,
+   "detection_rate": 0.033256880733944956,
+   "precision": 0.04073033707865169,
+   "false_alarms_per_min": 1311.36,
+   "ttfd_mean_s": 3.055555555555556,
+   "ttfd_median_s": 3.3333333333333335,
+   "tracks": 64,
+   "tracks_never_detected": 52
+  },
+  "200-400m": {
+   "TP": 4,
+   "FN": 1147,
+   "FP": 1,
+   "detection_rate": 0.0034752389226759338,
+   "precision": 0.8,
+   "false_alarms_per_min": 1.92,
+   "ttfd_mean_s": 10.625000000000002,
+   "ttfd_median_s": 4.791666666666667,
+   "tracks": 73,
+   "tracks_never_detected": 70
+  }
+ },
+ "mAP50": {
+  "both": 0.004124793037026235,
+  "0-200m": 0.007446929776861433,
+  "200-400m": 0.014255367522601554
+ }
+}

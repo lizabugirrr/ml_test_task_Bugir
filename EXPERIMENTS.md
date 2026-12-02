@@ -1,0 +1,69 @@
+# Side Experiments & Logs
+
+Detailed breakdowns kept out of the main `README.md` (rule 6).
+
+## 1. Architecture Comparison on Validation (`tiny_p2` vs `tiny_p2_aifi`)
+
+Both detectors are <500k parameters, trained from scratch on the same 340-frame train split (`imgsz=960`, `batch=4`, AdamW `lr0=0.002`, cosine LR, `epochs=80`, `patience=20`). Everything below is measured on the 90-frame internal `val` split (`trainA..D`, last 20% with 1 s gap) — never on `eval`.
+
+| Model | P5 context block | Params | GFLOPs @ 960 | Best `conf` (val) | Val F1 | Val mAP@0.5 (0–200 m) | Val mAP@0.5 (200–400 m) | Val mAP@0.5 (both) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `configs/tiny_p2.yaml` | `C2PSA` (96 ch) | 484,323 | 3.9 | 0.26 | 0.513 | 0.533 | 0.389 | 0.468 |
+| **`configs/tiny_p2_aifi.yaml`** | **`AIFI` 2D Transformer (80 ch, cm=160, 4 heads)** | **465,779** | **4.0** | **0.26** | **0.527** | **0.550** | **0.390** | **0.477** |
+
+`tiny_p2_aifi` won on every validation metric while using 18,544 fewer parameters, so it was selected as the shipped model and used for 4-fold CV and `eval`.
+
+---
+
+## 2. Per-Clip Auto-Labelling & Cleaning Statistics
+
+Raw candidates come from the 3-teacher SAHI ensemble (`YOLO11x` COCO + `YOLO-Worldv2-x` open-vocab + `RT-DETR-l` COCO). The naive baseline is thresholding fused candidates at `conf >= 0.30`.
+
+| Clip | Frames | Raw candidates | Baseline (`conf>=0.30`) | Final clean boxes | Tracks kept / total | Removed vs baseline | Added vs baseline | Interpolated | Size-fixed | Manual removed |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `trainA` | 96 | 4,827 | 3,154 | 3,256 | 117 / 404 | 548 | 648 | 168 | 40 | 53 |
+| `trainB` | 150 | 4,382 | 2,083 | 2,683 | 107 / 547 | 480 | 1,069 | 224 | 83 | 0 |
+| `trainC` | 81 | 2,780 | 2,390 | 2,568 | 109 / 179 | 138 | 299 | 89 | 122 | 46 |
+| `trainD` | 123 | 13,838 | 7,374 | 9,903 | 256 / 819 | 1,543 | 4,004 | 630 | 561 | 264 |
+| `eval` | 306 | 969 | 845 | 838 | 14 / 64 | 36 | 27 | 5 | 23 | 0 |
+| **Total** | **756** | **26,796** | **15,846** | **19,248** | **603 / 2,013** | **2,745** | **6,047** | **1,116** | **829** | **363** |
+
+### Distance-Band Distribution of Clean Labels
+
+| Clip | 0–200 m | 200–400 m | >400 m | Min / Median / Max distance |
+|---|---:|---:|---:|---|
+| `trainA` | 157 | 2,301 | 798 | 73 m / 351 m / 991 m |
+| `trainB` | 872 | 1,151 | 660 | 19 m / 281 m / 1,179 m |
+| `trainC` | 1,527 | 1,011 | 30 | 10 m / 158 m / 524 m |
+| `trainD` | 8,075 | 1,702 | 126 | 19 m / 121 m / 633 m |
+| `eval` | 838 | 0 | 0 | 18 m / 31 m / 122 m |
+
+---
+
+## 3. Per-Fold Leave-One-Clip-Out CV Breakdown (`tiny_p2_aifi`)
+
+Each fold trains on 3 clips (`epochs=60`, `patience=15`, `imgsz=960`, `batch=4`), selects `conf` on the internal val split of those 3 clips, and evaluates on the full held-out 4th clip.
+
+| Held-out clip | Val-chosen `conf` | 0–200 m GT | 0–200 m DetRate / Prec / mAP@0.5 | 200–400 m GT | 200–400 m DetRate / Prec / mAP@0.5 |
+|---|---:|---:|---|---:|---|
+| `trainA` | 0.25 | 157 | 0.00 / 0.00 / 0.002 | 2,301 | 0.00 / 0.00 / 0.003 |
+| `trainB` | 0.24 | 872 | 0.03 / 0.04 / 0.007 | 1,151 | 0.00 / 0.80 / 0.014 |
+| `trainC` | 0.24 | 1,527 | 0.07 / 0.16 / 0.071 | 1,011 | 0.15 / 0.54 / 0.193 |
+| `trainD` | 0.21 | 8,075 | 0.07 / 0.11 / 0.019 | 1,702 | 0.04 / 0.02 / 0.003 |
+
+`trainC` (oblique highway) transfers best because it shares highway geometry with `trainA` and oblique camera pitch with `trainB`; `trainA` (green cloverleaf) and `trainB` (dusk rural town) are visually unique among the 3 remaining clips.
+
+---
+
+## 4. ONNX Export & Quantization Benchmark (`tiny_p2_aifi`, `imgsz=960`)
+
+INT8 static QDQ quantization (`src/export_onnx.py`) was calibrated using 40 frames sampled evenly from `data/yolo/images/train` only (never `eval`). Latency measured with `onnxruntime` CPUExecutionProvider on AMD Ryzen 5 5500H (average of 10 runs after 3 warmups).
+
+| Format | File | Size (MB) | CPU latency (ms) | CPU FPS | Speedup vs FP32 |
+|---|---|---:|---:|---:|---:|
+| PyTorch FP32 | `weights/tiny_p2_aifi_best.pt` | 1.36 | — | — | — |
+| ONNX FP32 | `weights/export/detector_fp32.onnx` | 3.58 | 217.9 | 4.6 | 1.00× |
+| ONNX FP16 | `weights/export/detector_fp16.onnx` | 1.83 | 176.0 | 5.7 | 1.24× |
+| **ONNX INT8 (QDQ)** | **`weights/export/detector_int8.onnx`** | **1.72** | **91.0** | **11.0** | **2.40×** |
+
+GPU inference latency of `tiny_p2_aifi` on RTX 2050 (FP16, `960×960`): **7.1 ms/frame** (~140 FPS).

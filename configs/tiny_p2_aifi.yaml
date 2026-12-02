@@ -1,0 +1,35 @@
+# Tiny YOLO11 + RT-DETR Transformer Encoder (AIFI) hybrid detector, < 500k parameters.
+# Same backbone/neck budget as tiny_p2.yaml (~484k params), except P5 spatial context
+# uses an AIFI 2D Transformer Encoder layer (multi-head self-attention with 2D
+# sine-cosine positional embeddings, as in RT-DETR) instead of C2PSA.
+nc: 1
+reg_max: 8
+backbone:
+  - [-1, 1, Conv, [16, 3, 2]]          # 0  P1/2
+  - [-1, 1, Conv, [32, 3, 2]]          # 1  P2/4
+  - [-1, 1, C3k2, [32, False, 0.25]]   # 2
+  - [-1, 1, Conv, [48, 3, 2]]          # 3  P3/8
+  - [-1, 1, C3k2, [64, False, 0.25]]   # 4
+  - [-1, 1, Conv, [80, 3, 2]]          # 5  P4/16
+  - [-1, 1, C3k2, [80, True]]          # 6
+  - [-1, 1, Conv, [80, 3, 2]]          # 7  P5/32
+  - [-1, 1, C3k2, [80, True]]          # 8
+  - [-1, 1, SPPF, [80, 5]]             # 9
+  - [-1, 1, AIFI, [160, 4]]            # 10 2D Transformer Encoder (cm=160, 4 heads)
+head:
+  - [-1, 1, nn.Upsample, [None, 2, "nearest"]]
+  - [[-1, 6], 1, Concat, [1]]
+  - [-1, 1, C3k2, [64, False]]         # 13 P4
+  - [-1, 1, nn.Upsample, [None, 2, "nearest"]]
+  - [[-1, 4], 1, Concat, [1]]
+  - [-1, 1, C3k2, [48, False]]         # 16 P3
+  - [-1, 1, nn.Upsample, [None, 2, "nearest"]]
+  - [[-1, 2], 1, Concat, [1]]
+  - [-1, 1, C3k2, [32, False]]         # 19 P2 out
+  - [-1, 1, Conv, [32, 3, 2]]
+  - [[-1, 16], 1, Concat, [1]]
+  - [-1, 1, C3k2, [48, False]]         # 22 P3 out
+  - [-1, 1, Conv, [48, 3, 2]]
+  - [[-1, 13], 1, Concat, [1]]
+  - [-1, 1, C3k2, [64, False]]         # 25 P4 out
+  - [[19, 22, 25], 1, Detect, [nc]]    # Detect(P2, P3, P4)

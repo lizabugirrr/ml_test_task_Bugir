@@ -1,0 +1,204 @@
+{
+ "clips": [
+  "trainA",
+  "trainB",
+  "trainC",
+  "trainD"
+ ],
+ "total_frames": 450,
+ "total_duration_s": 91.985675,
+ "gt_boxes_per_band": {
+  "0-200m": 10631,
+  "200-400m": 6165,
+  ">400m": 1614
+ },
+ "pooled_bands": {
+  "0-200m": {
+   "TP": 728,
+   "FN": 9903,
+   "FP": 6175,
+   "detection_rate": 0.06847897657793246,
+   "precision": 0.10546139359698682,
+   "false_alarms_per_min": 4027.801067938024,
+   "ttfd_mean_s": 2.7246728395061726,
+   "ttfd_median_s": 1.2012,
+   "tracks": 394,
+   "tracks_never_detected": 259
+  },
+  "200-400m": {
+   "TP": 226,
+   "FN": 5939,
+   "FP": 3066,
+   "detection_rate": 0.03665855636658556,
+   "precision": 0.06865127582017011,
+   "false_alarms_per_min": 1999.8766112223452,
+   "ttfd_mean_s": 2.641393464052288,
+   "ttfd_median_s": 1.2012,
+   "tracks": 376,
+   "tracks_never_detected": 325
+  }
+ },
+ "pooled_mAP50": {
+  "both": 0.014685202505122617,
+  "0-200m": 0.018915874739115948,
+  "200-400m": 0.00941205009506136
+ },
+ "per_fold": {
+  "trainA": {
+   "conf": 0.25000000000000006,
+   "gt_boxes_per_band": {
+    "0-200m": 157,
+    "200-400m": 2301,
+    ">400m": 798
+   },
+   "bands": {
+    "0-200m": {
+     "TP": 0,
+     "FN": 157,
+     "FP": 270,
+     "detection_rate": 0.0,
+     "precision": 0.0,
+     "false_alarms_per_min": 842.9070929070929,
+     "ttfd_mean_s": NaN,
+     "ttfd_median_s": NaN,
+     "tracks": 9,
+     "tracks_never_detected": 9
+    },
+    "200-400m": {
+     "TP": 0,
+     "FN": 2301,
+     "FP": 14,
+     "detection_rate": 0.0,
+     "precision": 0.0,
+     "false_alarms_per_min": 43.70629370629371,
+     "ttfd_mean_s": NaN,
+     "ttfd_median_s": NaN,
+     "tracks": 108,
+     "tracks_never_detected": 108
+    }
+   },
+   "mAP50": {
+    "both": 0.0007443541603872209,
+    "0-200m": 0.002331388602668072,
+    "200-400m": 0.0030377670912498786
+   }
+  },
+  "trainB": {
+   "conf": 0.24000000000000005,
+   "gt_boxes_per_band": {
+    "0-200m": 872,
+    "200-400m": 1151,
+    ">400m": 660
+   },
+   "bands": {
+    "0-200m": {
+     "TP": 29,
+     "FN": 843,
+     "FP": 683,
+     "detection_rate": 0.033256880733944956,
+     "precision": 0.04073033707865169,
+     "false_alarms_per_min": 1311.36,
+     "ttfd_mean_s": 3.055555555555556,
+     "ttfd_median_s": 3.3333333333333335,
+     "tracks": 64,
+     "tracks_never_detected": 52
+    },
+    "200-400m": {
+     "TP": 4,
+     "FN": 1147,
+     "FP": 1,
+     "detection_rate": 0.0034752389226759338,
+     "precision": 0.8,
+     "false_alarms_per_min": 1.92,
+     "ttfd_mean_s": 10.625000000000002,
+     "ttfd_median_s": 4.791666666666667,
+     "tracks": 73,
+     "tracks_never_detected": 70
+    }
+   },
+   "mAP50": {
+    "both": 0.004124793037026235,
+    "0-200m": 0.007446929776861433,
+    "200-400m": 0.014255367522601554
+   }
+  },
+  "trainC": {
+   "conf": 0.24000000000000005,
+   "gt_boxes_per_band": {
+    "0-200m": 1527,
+    "200-400m": 1011,
+    ">400m": 30
+   },
+   "bands": {
+    "0-200m": {
+     "TP": 105,
+     "FN": 1422,
+     "FP": 553,
+     "detection_rate": 0.068762278978389,
+     "precision": 0.1595744680851064,
+     "false_alarms_per_min": 1964.2579642579647,
+     "ttfd_mean_s": 0.6603819444444444,
+     "ttfd_median_s": 0.3128125,
+     "tracks": 89,
+     "tracks_never_detected": 65
+    },
+    "200-400m": {
+     "TP": 150,
+     "FN": 861,
+     "FP": 130,
+     "detection_rate": 0.14836795252225518,
+     "precision": 0.5357142857142857,
+     "false_alarms_per_min": 461.76046176046185,
+     "ttfd_mean_s": 2.4190833333333335,
+     "ttfd_median_s": 1.25125,
+     "tracks": 49,
+     "tracks_never_detected": 29
+    }
+   },
+   "mAP50": {
+    "both": 0.10138250694205998,
+    "0-200m": 0.07131655367455271,
+    "200-400m": 0.19282593252415753
+   }
+  },
+  "trainD": {
+   "conf": 0.21000000000000002,
+   "gt_boxes_per_band": {
+    "0-200m": 8075,
+    "200-400m": 1702,
+    ">400m": 126
+   },
+   "bands": {
+    "0-200m": {
+     "TP": 594,
+     "FN": 7481,
+     "FP": 4669,
+     "detection_rate": 0.07356037151702786,
+     "precision": 0.11286338590157705,
+     "false_alarms_per_min": 11376.428449599181,
+     "ttfd_mean_s": 3.185,
+     "ttfd_median_s": 1.2012,
+     "tracks": 232,
+     "tracks_never_detected": 133
+    },
+    "200-400m": {
+     "TP": 72,
+     "FN": 1630,
+     "FP": 2921,
+     "detection_rate": 0.04230317273795535,
+     "precision": 0.024056130972268625,
+     "false_alarms_per_min": 7117.272970931507,
+     "ttfd_mean_s": 1.9448000000000005,
+     "ttfd_median_s": 0.8008000000000001,
+     "tracks": 146,
+     "tracks_never_detected": 118
+    }
+   },
+   "mAP50": {
+    "both": 0.012768921108826171,
+    "0-200m": 0.018856571486404076,
+    "200-400m": 0.0027245467407285965
+   }
+  }
+ }
+}
