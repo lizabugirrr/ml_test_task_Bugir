@@ -19,3 +19,4 @@ results/eval_demo_raw.mp4
 weights/clip/
 weights/rtdetr-l.pt
 results/eval_predictions*.json
+weights/torch_cache/

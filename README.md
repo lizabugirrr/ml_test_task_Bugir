@@ -141,6 +141,8 @@ Full demo video: [results/eval_demo.mp4](results/eval_demo.mp4). Shipped weights
 3. **Keep a lightweight `P5/32` head (or `reg_max=12` + stronger scale jitter)** so low-altitude 30 m vehicles are not split into hood/trunk fragments.
 4. **Track-level temporal confirmation at inference:** we tested a causal `min_hits=3` filter (`src/temporal_filter.py`, details in [EXPERIMENTS.md](EXPERIMENTS.md)), which cut false alarms/min by **28–33%** on val/CV and **17–28%** on `eval` (`TTFD` `0.10 → 0.20 s`, same 12/14 tracks). The remaining FPs are persistent (hood+trunk splits + static grates/signs), confirming that backbone pretraining and scene diversity are the true bottleneck.
 
+**Post-hoc verification of our diagnosis (v2, `configs/mnv3_p2p5.yaml`, 450,314 params):** to test hypotheses #1 and #3 directly, we built an ImageNet-pretrained `MobileNetV3-Small` (`features[:10]`, 282k ImageNet params, rule 3) + 4-scale `Detect(P2–P5)` model (`conf=0.23` chosen on `val`). Kept separate from v1 for strict rule 1 transparency (since v1's `eval` frames had already been inspected), v2 jumped `eval` 0–200 m detection rate from **0.30 → 0.93** (**14/14 tracks**, median TTFD **0.10 s**), precision **0.07 → 0.15**, and `mAP@0.5` nearly **8×** (**0.050 → 0.395**) — with fewer parameters and `1.69 MB / 103.7 ms` CPU INT8 ONNX (`weights/mnv3_p2p5_best.pt`, `results/frames_v2/`, details in [EXPERIMENTS.md](EXPERIMENTS.md)).
+
 **Decided NOT to do:**
 - *Tuning on `eval` or lowering IoU/raising `conf` after seeing `eval` numbers* — violates rule 1.
 - *A pure ViT/DETR student under 500k params* — cannot converge from scratch on 340 frames; used an AIFI 2D Transformer Encoder at P5 instead.

@@ -80,3 +80,19 @@ We tested an online, zero-parameter causal track confirmation filter (`min_hits 
 | **Causal `min_hits=3`** | **0.486 / 0.659 / 2283 (−28%)** | **0.107 / 2913 (−28%)** | **0.076 / 1331 (−33%)** | **5012 (−17%) / 0.20 s** | **227 (−28%)** |
 
 Key finding: temporal confirmation removes **~28–33%** of false alarms (1-frame flicker) at the exact expected 2-frame TTFD cost (`0.10 s → 0.20 s` at 10 fps), while preserving 12/14 detected tracks on `eval`. The remaining ~70% of FPs are **temporally persistent** (hood+trunk splits on close-up cars and static roadside clutter), confirming that the primary bottleneck is domain/scale generalization rather than single-frame noise.
+
+---
+
+## 6. Iteration 2 (Post-Hoc Validation of Diagnosis): ImageNet Backbone + `P5/32` (`configs/mnv3_p2p5.yaml`)
+
+To test the exact two hypotheses from our v1 diagnosis — (1) ImageNet pretraining instead of training from scratch (rule 3 allows ImageNet) and (2) restoring a lightweight `P5/32` detection head alongside `P2/4–P4/16` — we built `configs/mnv3_p2p5.yaml`:
+- **450,314 parameters** (5.3 GFLOPs fused @ 960): `MobileNetV3-Small` layers `0..9` (282,368 ImageNet-pretrained params up to stride 32) + compact FPN/PAN neck + `Detect(P2/4, P3/8, P4/16, P5/32)` (`reg_max=8`).
+- Trained with `scale=0.7`, `lr0=0.0015`; `conf=0.23` selected strictly on `val` (`val mAP@0.5 = 0.478` 0–200 m, `0.328` 200–400 m, `0.412` both).
+- *Rule 1 transparency:* because v1's `eval` frames had already been inspected before designing v2, v1 remains our strictly blind primary submission and v2 is reported separately as a post-hoc experiment.
+
+| Model | Params | Backbone | Heads | `eval` 0–200 m DetRate | Tracks found | `eval` Precision | `eval` mAP@0.5 (0–200 m) | ONNX INT8 size / CPU ms |
+|---|---:|---|---|---:|---:|---:|---:|---:|
+| v1 `tiny_p2_aifi` *(blind)* | 465,779 | Scratch | P2–P4 | 0.30 | 12 / 14 | 0.07 | 0.050 | 1.72 MB / 91.0 ms |
+| **v2 `mnv3_p2p5`** *(post-hoc)* | **450,314** | **ImageNet MNV3-S** | **P2–P5** | **0.93** | **14 / 14** | **0.15** | **0.395** | **1.69 MB / 103.7 ms** |
+
+Result: restoring `P5/32` + ImageNet pretraining eliminated the hood+trunk splitting completely (see `results/frames_v2/`), jumping `eval` detection rate from `0.30 → 0.93` (14/14 tracks, median TTFD `0.10 s`) and `mAP@0.5` nearly **8×** (`0.050 → 0.395`) with fewer parameters. The remaining FPs on v2 are mostly large `P5` boxes on the bright green bike lane (a texture absent from all 4 training clips).

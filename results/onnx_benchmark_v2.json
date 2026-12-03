@@ -1,0 +1,26 @@
+{
+ "weights": "runs/mnv3_p2p5/weights/best.pt",
+ "params": 450314,
+ "imgsz": 960,
+ "models": {
+  "pt": {
+   "path": "runs/mnv3_p2p5/weights/best.pt",
+   "size_mb": 5.051
+  },
+  "onnx_fp32": {
+   "path": "weights/export_v2/detector_fp32.onnx",
+   "size_mb": 3.267,
+   "cpu_latency_ms": 246.0
+  },
+  "onnx_fp16": {
+   "path": "weights/export_v2/detector_fp16.onnx",
+   "size_mb": 1.687,
+   "cpu_latency_ms": 143.3
+  },
+  "onnx_int8": {
+   "path": "weights/export_v2/detector_int8.onnx",
+   "size_mb": 1.694,
+   "cpu_latency_ms": 103.7
+  }
+ }
+}
