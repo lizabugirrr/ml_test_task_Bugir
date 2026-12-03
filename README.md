@@ -31,6 +31,7 @@ Five Pexels clips (no aerial datasets used — rule 3). Frames are extracted wit
 
 *Notes on sources and rule 4:*
 - Opening `pexels.com/video/32179597` resolved to Pexels clip `13722965` (portrait 2160×3840, low-altitude close-up). Because every vehicle in `eval` sits at 18–122 m, the **200–400 m band is empty** on `eval`.
+- **I did not add an extra clip for the `200–400 m` band**, although rule 4 suggests it. I chose not to take another clip because the four training clips were already few and I did not want to take frames from them away or spend time on a sixth video. Instead, the `200–400 m` numbers come from cross-validation on the training clips, not from `eval`.
 - To satisfy rule 4 without sacrificing training data, we report **both**: (a) the official `eval` clip (`0–200 m`) and (b) **4-fold Leave-One-Clip-Out CV** across `trainA..trainD` (each fold trains on 3 clips and evaluates on the unseen 4th clip), which gives thousands of unseen-scene vehicles in both `0–200 m` (10,631 GT) and `200–400 m` (6,165 GT).
 
 ---
@@ -131,7 +132,7 @@ Using the sensor's long side handles both landscape (`trainA..D`, 1920×1080) an
 
 ### C. Iteration 2 (`mnv3_p2p5` — ImageNet MobileNetV3-Small + P2–P5, 450,314 params)
 
-*Rule 1 disclosure:* v1 above is our strictly blind first evaluation. Because v1 failed cross-scene generalization on 4-fold CV (`mAP@0.5 = 0.015`) and split close-up cars on `eval`, we ran a transparent second iteration (`configs/mnv3_p2p5.yaml`, **450,314 params**, 5.3 GFLOPs) replacing the scratch backbone with **ImageNet-pretrained `MobileNetV3-Small` layers 0–9** (282k params, rule 3 allows ImageNet) and restoring a lightweight **`P5/32` head** (`Detect(P2, P3, P4, P5)`, `scale=0.7`, `conf=0.25` chosen strictly on `val`):
+*Rule 1 disclosure:* **v1 is the official, clean result; v2 is not.** v1 above is our strictly blind first evaluation. v2 was trained twice: a first run (`conf=0.23`, `eval` mAP@0.5 = 0.395) and then a second, longer run (80 epochs, `conf=0.25`, `eval` mAP@0.5 = 0.594). The second run was started after I had seen the `eval` numbers of the first, so the training length and settings of v2 were influenced by `eval`, and its `eval` metrics are optimistic. Please read the v2 numbers as an informed post-hoc experiment, not as a blind result. Because v1 failed cross-scene generalization on 4-fold CV (`mAP@0.5 = 0.015`) and split close-up cars on `eval`, we ran a transparent second iteration (`configs/mnv3_p2p5.yaml`, **450,314 params**, 5.3 GFLOPs) replacing the scratch backbone with **ImageNet-pretrained `MobileNetV3-Small` layers 0–9** (282k params, rule 3 allows ImageNet) and restoring a lightweight **`P5/32` head** (`Detect(P2, P3, P4, P5)`, `scale=0.7`, `conf=0.25` chosen strictly on `val`):
 
 | Model | Params | Backbone / Heads | `eval` 0–200 m DetRate | Tracks found | `eval` Precision | `eval` mAP@0.5 (0–200 m) | `eval` mAP@0.5 (both) |
 |---|---:|---|---:|---:|---:|---:|---:|
