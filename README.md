@@ -138,7 +138,7 @@ Using the sensor's long side handles both landscape (`trainA..D`, 1920×1080) an
 | v1 `tiny_p2_aifi` *(blind)* | 465,779 | Scratch / P2–P4 | 0.30 | 12 / 14 | 0.07 | 0.050 | 0.047 |
 | **v2 `mnv3_p2p5`** *(iter 2)* | **450,314** | **ImageNet MNv3-S / P2–P5** | **0.91** | **14 / 14** | **0.16** | **0.594 (11.9×)** | **0.533** |
 
-This directly confirms the v1 diagnosis: ImageNet pretraining + `P5/32` eliminated the hood/trunk split (`eval` Detection rate `0.30 → 0.91`, 0 missed tracks, `mAP@0.5` `0.050 → 0.594`, TTFD median `0.10 s`). Remaining FPs are large `P5` boxes on the green bike lane never seen in training.
+This directly confirms the v1 diagnosis: ImageNet pretraining + `P5/32` eliminated the hood/trunk split (`eval` Detection rate `0.30 → 0.91`, 0 missed tracks, `mAP@0.5` `0.050 → 0.594`, TTFD median `0.10 s`), while shrinking ONNX INT8 latency to **`53.7 ms` (18.6 FPS on CPU, 1.69 MB)**. Remaining FPs are large `P5` boxes on the green bike lane never seen in training.
 
 Demo videos: [results/eval_demo.mp4](results/eval_demo.mp4) (v1), [results/eval_demo_v2.mp4](results/eval_demo_v2.mp4) (v2). Weights: [weights/tiny_p2_aifi_best.pt](weights/tiny_p2_aifi_best.pt) (1.36 MB), [weights/mnv3_p2p5_best.pt](weights/mnv3_p2p5_best.pt) (1.40 MB), and ONNX INT8 in `weights/export/` & `weights/export_v2/`.
 
@@ -146,13 +146,10 @@ Demo videos: [results/eval_demo.mp4](results/eval_demo.mp4) (v1), [results/eval_
 
 ## 6. What Next & What We Decided Not to Do
 
-**Highest-leverage next steps:**
-1. **Pretrain the `<500k` backbone on COCO/ImageNet** (or use online feature distillation from COCO-pretrained `YOLO11n`) instead of training from scratch — this is the single biggest bottleneck to cross-scene generalization.
-2. **More scenes, fewer frames per scene:** 30–50 diverse short drone clips (varied altitude, pitch, lighting) beat 340 frames from 4 clips.
-3. **Keep a lightweight `P5/32` head (or `reg_max=12` + stronger scale jitter)** so low-altitude 30 m vehicles are not split into hood/trunk fragments.
-4. **Track-level temporal confirmation at inference:** we tested a causal `min_hits=3` filter (`src/temporal_filter.py`, details in [EXPERIMENTS.md](EXPERIMENTS.md)), which cut false alarms/min by **28–33%** on val/CV and **17–28%** on `eval` (`TTFD` `0.10 → 0.20 s`, same 12/14 tracks). The remaining FPs are persistent (hood+trunk splits + static grates/signs), confirming that backbone pretraining and scene diversity are the true bottleneck.
-
-**Post-hoc verification of our diagnosis (v2, `configs/mnv3_p2p5.yaml`, 450,314 params):** to test hypotheses #1 and #3 directly, we built an ImageNet-pretrained `MobileNetV3-Small` (`features[:10]`, 282k ImageNet params, rule 3) + 4-scale `Detect(P2–P5)` model (80 epochs, `conf=0.25` chosen on `val`). Kept separate from v1 for strict rule 1 transparency (since v1's `eval` frames had already been inspected), v2 jumped `eval` 0–200 m detection rate from **0.30 → 0.91** (**14/14 tracks**, median TTFD **0.10 s**), precision **0.07 → 0.16**, and `mAP@0.5` nearly **12×** (**0.050 → 0.594**, `0.533` overall) — with fewer parameters and `1.69 MB / 53.7 ms` (18.6 FPS) CPU INT8 ONNX (`weights/mnv3_p2p5_best.pt`, `results/frames_v2/`, `results/eval_demo_v2.mp4`, details in [EXPERIMENTS.md](EXPERIMENTS.md)).
+**Highest-leverage next steps (beyond v2):**
+1. **More scenes, fewer frames per scene:** 30–50 diverse short drone clips (varied altitude, pitch, lighting, road markings) beat 340 frames from 4 clips — this directly addresses the remaining bike-lane/roadside FPs on v2 and unseen-scene CV gap.
+2. **COCO detection pretraining / online feature distillation** on top of ImageNet initialization (e.g., distilling neck features from COCO-pretrained `YOLO11n` into our `<500k` student) to further boost precision on unseen backgrounds.
+3. **Track-level temporal confirmation at inference:** we tested a causal `min_hits=3` filter (`src/temporal_filter.py`, details in [EXPERIMENTS.md](EXPERIMENTS.md)), which cut false alarms/min by **28–33%** on val/CV and **17–28%** on `eval` (`TTFD` `0.10 → 0.20 s`, same 12/14 tracks). Combining it with a simple background-motion/size gate would suppress static roadside FPs further.
 
 **Decided NOT to do:**
 - *Tuning on `eval` or lowering IoU/raising `conf` after seeing `eval` numbers* — violates rule 1.
