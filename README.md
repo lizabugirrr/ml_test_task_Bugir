@@ -45,13 +45,7 @@ Five Pexels clips (no aerial datasets used — rule 3). Frames are extracted wit
 
 Boxes are merged across tiles with class-agnostic NMS + containment filtering, then fused across teachers by IoU ≥ 0.5 into consensus tags (`all3`, `both`, or single-model).
 
-**Checking and correcting (`src/clean_labels.py`, `src/audit_sheets.py`):**
-1. *Camera-motion-compensated tracking:* consecutive frames are aligned with Lucas–Kanade optical flow + RANSAC similarity transform; boxes are linked with Hungarian assignment gated by box diagonal and log-area consistency.
-2. *Visual audit first pass:* we rendered contact sheets (`frames_XX.jpg`, `removed.jpg`, `weakest.jpg`) and inspected them by eye. Two systematic teacher failures jumped out immediately:
-   - Single-model `RT-DETR` / `YOLO-World` detections on **static non-vehicles** (sheds/bleachers in `trainB`, orange traffic cones in `trainC`, rooftops/manholes in `trainD`, park kiosk/lamppost sign/red road barriers in `eval`) persisted across frames and survived a naive length-only filter.
-   - Two giant full-scene boxes (>25% frame area) appeared in `eval`.
-3. *Principled fixes:* we updated `keep_track()` to require **multi-model consensus** (`≥2` teachers on `≥25%` of track frames) OR **motion** (for long single-model tracks, velocity `≥ 2 px/frame` in camera-compensated coordinates), added an area cap (`≤ 25%` of frame), interpolated short gaps (`≤ 3` frames), repaired box-size outliers against the track's running median, and added 9 static `ignore_regions` in `data/labels/manual_edits.json` (swimming pool in `trainA`, utility box + cone row in `trainC`, roofs/manhole/red dividers in `trainD`).
-4. *Second visual audit:* confirmed 46/48 weakest kept boxes in `eval` were real vehicles before the area cap removed the final 2 bad boxes.
+**Checking and correcting (`src/clean_labels.py`, `src/audit_sheets.py`):** labels were tracked across frames (camera-motion-compensated optical flow + Hungarian matching), then I looked at contact sheets by eye twice. The teachers' main errors were static non-vehicles (sheds, cones, rooftops, signs) and two giant boxes. Fixes: keep a track only with multi-model consensus or real motion, an area cap, gap interpolation, box-size repair, and 9 manual `ignore_regions`. Full step list: [EXPERIMENTS.md](EXPERIMENTS.md), section "Label cleaning details".
 
 **Corrections vs. naive fused baseline (`conf >= 0.30` across all 5 clips):**
 - **Removed:** 2,745 false-positive boxes (including 363 via manual `ignore_regions`)
@@ -64,17 +58,13 @@ Boxes are merged across tiles with class-agnostic NMS + containment filtering, t
 ## 3. Training
 
 **Architecture (`configs/tiny_p2_aifi.yaml` — 465,779 parameters, <500k rule 5):**
-Starting from `YOLO11n` (~2.6M params), we made four targeted changes:
-1. **Cut channel widths ~3–4×** (backbone stages 16 → 32 → 48/64 → 80 → 80 instead of up to 256).
-2. **Shifted detection heads one pyramid level up** to `P2/4, P3/8, P4/16` (dropping `P5/32` from `Detect`), because 200–400 m vehicles are ~10–20 px and vanish at stride 32. P5 still runs `SPPF` + global attention to feed the neck.
-3. **Reduced DFL `reg_max` from 16 → 8**, cutting ~150k parameters from the box head.
-4. **Replaced `C2PSA` at P5 with an `AIFI` 2D Transformer Encoder** (multi-head self-attention + 2D sine-cosine positional embeddings, `cm=160`, 4 heads). On the internal `val` split, `tiny_p2_aifi` (465,779 params) beat our `tiny_p2` C2PSA baseline (484,323 params) across all metrics (`val mAP@0.5` **0.477** vs 0.468, `val F1` **0.527** vs 0.513), so it was chosen strictly on validation.
+Starting from `YOLO11n` (~2.6M params) I made four changes: (1) channel widths cut ~3-4x; (2) detection heads moved one level up to `P2/4, P3/8, P4/16` because 200-400 m cars are 10-20 px and vanish at stride 32; (3) DFL `reg_max` 16 -> 8 (about 150k parameters saved); (4) `C2PSA` at P5 replaced by an `AIFI` transformer encoder. On the internal `val` split `tiny_p2_aifi` beat the `tiny_p2` baseline (`val mAP@0.5` 0.477 vs 0.468), so it was chosen on validation only.
 
 **Training protocol (rule 1 strictly enforced):**
 - Split inside `trainA..D` only: first 80% of each clip = `train` (340 frames, 13,688 boxes), last 20% = `val` (90 frames, 3,802 boxes), with a **1-second gap dropped** between train and val.
 - Trained from scratch (COCO weights do not match the cut channels), `imgsz=960`, `batch=4`, `AdamW` (`lr0=0.002`, cosine LR), AMP FP16, `epochs=80`, `patience=20`, mosaic + aerial flips (`flipud=0.5`, `fliplr=0.5`, `degrees=10`, `scale=0.5`).
 - Checkpoint (`best.pt`), architecture choice, and confidence threshold (`conf=0.26`, maximising F1 on `val`) were all fixed before running `src/evaluate.py` once on `eval`. `evaluate.py` has no `--conf` flag.
-- **Deployment export (`src/export_onnx.py`):** exported to ONNX FP32 (3.58 MB, 217.9 ms CPU), FP16 (1.83 MB, 176.0 ms), and **INT8 static QDQ** (1.72 MB, **91.0 ms / 11.0 FPS on CPU** — 2.4× speedup; calibrated strictly on 40 `train` frames). GPU latency is 7.1 ms/frame.
+- **Deployment:** v1 exported to ONNX INT8 (1.72 MB, 11 FPS on CPU, calibrated on train frames only); details in [EXPERIMENTS.md](EXPERIMENTS.md).
 
 ---
 
@@ -123,12 +113,12 @@ Using the sensor's long side handles both landscape (`trainA..D`, 1920×1080) an
 
 ### Honest diagnosis of the negative cross-scene result
 
-1. **The <500k model can learn the task, but 4 clips from scratch overfit scene backgrounds:** on the same-scene temporal `val` split, `tiny_p2_aifi` achieves **`mAP@0.5 = 0.550` (0–200 m) and `0.390` (200–400 m)**. Holding out an entire unseen scene drops mAP sharply because training from scratch on only 3–4 backgrounds cannot learn domain-invariant vehicle features.
+1. **Same-scene `val` works, unseen scenes do not:** `tiny_p2_aifi` reaches `mAP@0.5` 0.550 (0-200 m) and 0.390 (200-400 m) on the same-scene `val` split, but training from scratch on 3-4 backgrounds does not transfer to a new scene.
 2. **Exact failure mode on `eval` (visible in `results/frames/eval_00000.jpg` and `eval_00915.jpg`):** the model finds 12/14 vehicles almost immediately (median TTFD **0.10 s**), **but splits every ~200 px close-up car into two ~80 px boxes (hood + trunk)**. Dropping `P5/32` and setting `reg_max=8` capped the maximum box span at ~112 px at `imgsz=960`, and training median distance was 121–351 m vs. 31 m in `eval`. Every split car counts simultaneously as **1 FN and 2 FPs**, driving precision to 0.07. Secondary FPs are roadside storm grates, red barriers, and signs.
 
 | `eval_00915.jpg` — v1 blind (`tiny_p2_aifi`, scratch, P2–P4) | `eval_00915.jpg` — v2 (`mnv3_p2p5`, ImageNet, P2–P5) |
 |---|---|
-| ![v1](results/frames/eval_00915.jpg) | ![v2](results/frames_v2/eval_00915.jpg) |
+| <img src="results/frames/eval_00915.jpg" width="240"> | <img src="results/frames_v2/eval_00915.jpg" width="240"> |
 
 ### C. Iteration 2 (`mnv3_p2p5` — ImageNet MobileNetV3-Small + P2–P5, 450,314 params)
 
@@ -139,7 +129,7 @@ Using the sensor's long side handles both landscape (`trainA..D`, 1920×1080) an
 | v1 `tiny_p2_aifi` *(blind)* | 465,779 | Scratch / P2–P4 | 0.30 | 12 / 14 | 0.07 | 0.050 | 0.047 |
 | **v2 `mnv3_p2p5`** *(iter 2)* | **450,314** | **ImageNet MNv3-S / P2–P5** | **0.91** | **14 / 14** | **0.16** | **0.594 (11.9×)** | **0.533** |
 
-This directly confirms the v1 diagnosis: ImageNet pretraining + `P5/32` eliminated the hood/trunk split (`eval` Detection rate `0.30 → 0.91`, 0 missed tracks, `mAP@0.5` `0.050 → 0.594`, TTFD median `0.10 s`), while shrinking ONNX INT8 latency to **`53.7 ms` (18.6 FPS on CPU, 1.69 MB)**. Remaining FPs are large `P5` boxes on the green bike lane never seen in training.
+This confirms the v1 diagnosis: ImageNet pretraining and `P5/32` removed the hood/trunk split (detection rate `0.30 → 0.91`, 14/14 tracks found, INT8 CPU latency `53.7 ms`). Remaining false alarms are large boxes on a green bike lane that never appears in the training clips. Remember that v2 is post-hoc (see disclosure above).
 
 Demo videos: [results/eval_demo.mp4](results/eval_demo.mp4) (v1), [results/eval_demo_v2.mp4](results/eval_demo_v2.mp4) (v2). Weights: [weights/tiny_p2_aifi_best.pt](weights/tiny_p2_aifi_best.pt) (1.36 MB), [weights/mnv3_p2p5_best.pt](weights/mnv3_p2p5_best.pt) (1.40 MB), and ONNX INT8 in `weights/export/` & `weights/export_v2/`.
 
@@ -147,10 +137,7 @@ Demo videos: [results/eval_demo.mp4](results/eval_demo.mp4) (v1), [results/eval_
 
 ## 6. What Next & What We Decided Not to Do
 
-**Highest-leverage next steps (beyond v2):**
-1. **More scenes, fewer frames per scene:** 30–50 diverse short drone clips (varied altitude, pitch, lighting, road markings) beat 340 frames from 4 clips — this directly addresses the remaining bike-lane/roadside FPs on v2 and unseen-scene CV gap.
-2. **COCO detection pretraining / online feature distillation** on top of ImageNet initialization (e.g., distilling neck features from COCO-pretrained `YOLO11n` into our `<500k` student) to further boost precision on unseen backgrounds.
-3. **Track-level temporal confirmation at inference:** we tested a causal `min_hits=3` filter (`src/temporal_filter.py`, details in [EXPERIMENTS.md](EXPERIMENTS.md)), which cut false alarms/min by **28–33%** on val/CV and **17–28%** on `eval` (`TTFD` `0.10 → 0.20 s`, same 12/14 tracks). Combining it with a simple background-motion/size gate would suppress static roadside FPs further.
+**Next steps:** (1) many more scenes with fewer frames each, which targets the remaining bike-lane and roadside false alarms; (2) COCO detection pretraining or feature distillation from `YOLO11n` into the <500k student; (3) track-level temporal confirmation at inference. I tested a causal `min_hits=3` filter (`src/temporal_filter.py`, see EXPERIMENTS.md): false alarms/min fell 28-33% on val/CV and 17-28% on `eval`, with TTFD `0.10 -> 0.20 s`.
 
 **Decided NOT to do:**
 - *Tuning on `eval` or lowering IoU/raising `conf` after seeing `eval` numbers* — violates rule 1.

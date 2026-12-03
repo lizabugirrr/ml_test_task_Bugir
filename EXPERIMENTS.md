@@ -107,3 +107,19 @@ To test the exact two hypotheses from our v1 diagnosis — (1) ImageNet pretrain
 | **v2 `mnv3_p2p5`** *(post-hoc)* | **450,314** | **ImageNet MNV3-S** | **P2–P5** | **0.91** | **14 / 14** | **0.16** | **0.594** | **1.69 MB / 53.7 ms** |
 
 Result: restoring `P5/32` + ImageNet pretraining eliminated the hood+trunk splitting completely (see `results/frames_v2/` and `results/eval_demo_v2.mp4`), jumping `eval` detection rate from `0.30 → 0.91` (14/14 tracks, median TTFD `0.10 s`) and `mAP@0.5` nearly **12×** (`0.050 → 0.594`, `0.533` overall) with fewer parameters. The remaining FPs on v2 are mostly large `P5` boxes on the bright green bike lane (a texture absent from all 4 training clips).
+
+---
+
+## Label cleaning details (moved from README section 2)
+
+**Checking and correcting (`src/clean_labels.py`, `src/audit_sheets.py`):**
+1. *Camera-motion-compensated tracking:* consecutive frames are aligned with Lucas–Kanade optical flow + RANSAC similarity transform; boxes are linked with Hungarian assignment gated by box diagonal and log-area consistency.
+2. *Visual audit first pass:* we rendered contact sheets (`frames_XX.jpg`, `removed.jpg`, `weakest.jpg`) and inspected them by eye. Two systematic teacher failures jumped out immediately:
+   - Single-model `RT-DETR` / `YOLO-World` detections on **static non-vehicles** (sheds/bleachers in `trainB`, orange traffic cones in `trainC`, rooftops/manholes in `trainD`, park kiosk/lamppost sign/red road barriers in `eval`) persisted across frames and survived a naive length-only filter.
+   - Two giant full-scene boxes (>25% frame area) appeared in `eval`.
+3. *Principled fixes:* we updated `keep_track()` to require **multi-model consensus** (`≥2` teachers on `≥25%` of track frames) OR **motion** (for long single-model tracks, velocity `≥ 2 px/frame` in camera-compensated coordinates), added an area cap (`≤ 25%` of frame), interpolated short gaps (`≤ 3` frames), repaired box-size outliers against the track's running median, and added 9 static `ignore_regions` in `data/labels/manual_edits.json` (swimming pool in `trainA`, utility box + cone row in `trainC`, roofs/manhole/red dividers in `trainD`).
+4. *Second visual audit:* confirmed 46/48 weakest kept boxes in `eval` were real vehicles before the area cap removed the final 2 bad boxes.
+
+## Deployment export, v1 (moved from README section 3)
+
+- **Deployment export (`src/export_onnx.py`):** exported to ONNX FP32 (3.58 MB, 217.9 ms CPU), FP16 (1.83 MB, 176.0 ms), and **INT8 static QDQ** (1.72 MB, **91.0 ms / 11.0 FPS on CPU** — 2.4× speedup; calibrated strictly on 40 `train` frames). GPU latency is 7.1 ms/frame.
