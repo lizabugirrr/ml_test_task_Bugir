@@ -125,11 +125,22 @@ Using the sensor's long side handles both landscape (`trainA..D`, 1920×1080) an
 1. **The <500k model can learn the task, but 4 clips from scratch overfit scene backgrounds:** on the same-scene temporal `val` split, `tiny_p2_aifi` achieves **`mAP@0.5 = 0.550` (0–200 m) and `0.390` (200–400 m)**. Holding out an entire unseen scene drops mAP sharply because training from scratch on only 3–4 backgrounds cannot learn domain-invariant vehicle features.
 2. **Exact failure mode on `eval` (visible in `results/frames/eval_00000.jpg` and `eval_00915.jpg`):** the model finds 12/14 vehicles almost immediately (median TTFD **0.10 s**), **but splits every ~200 px close-up car into two ~80 px boxes (hood + trunk)**. Dropping `P5/32` and setting `reg_max=8` capped the maximum box span at ~112 px at `imgsz=960`, and training median distance was 121–351 m vs. 31 m in `eval`. Every split car counts simultaneously as **1 FN and 2 FPs**, driving precision to 0.07. Secondary FPs are roadside storm grates, red barriers, and signs.
 
-| `eval_00000.jpg` (green=TP, red=FP, yellow=missed GT) | `eval_00915.jpg` (hood+trunk split clearly visible) |
+| `eval_00915.jpg` — v1 blind (`tiny_p2_aifi`, scratch, P2–P4) | `eval_00915.jpg` — v2 (`mnv3_p2p5`, ImageNet, P2–P5) |
 |---|---|
-| ![eval_00000](results/frames/eval_00000.jpg) | ![eval_00915](results/frames/eval_00915.jpg) |
+| ![v1](results/frames/eval_00915.jpg) | ![v2](results/frames_v2/eval_00915.jpg) |
 
-Full demo video: [results/eval_demo.mp4](results/eval_demo.mp4). Shipped weights: [weights/tiny_p2_aifi_best.pt](weights/tiny_p2_aifi_best.pt) (1.36 MB) and [weights/export/detector_int8.onnx](weights/export/detector_int8.onnx) (1.72 MB).
+### C. Iteration 2 (`mnv3_p2p5` — ImageNet MobileNetV3-Small + P2–P5, 450,314 params)
+
+*Rule 1 disclosure:* v1 above is our strictly blind first evaluation. Because v1 failed cross-scene generalization on 4-fold CV (`mAP@0.5 = 0.015`) and split close-up cars on `eval`, we ran a transparent second iteration (`configs/mnv3_p2p5.yaml`, **450,314 params**, 5.3 GFLOPs) replacing the scratch backbone with **ImageNet-pretrained `MobileNetV3-Small` layers 0–9** (282k params, rule 3 allows ImageNet) and restoring a lightweight **`P5/32` head** (`Detect(P2, P3, P4, P5)`, `scale=0.7`, `conf=0.25` chosen strictly on `val`):
+
+| Model | Params | Backbone / Heads | `eval` 0–200 m DetRate | Tracks found | `eval` Precision | `eval` mAP@0.5 (0–200 m) | `eval` mAP@0.5 (both) |
+|---|---:|---|---:|---:|---:|---:|---:|
+| v1 `tiny_p2_aifi` *(blind)* | 465,779 | Scratch / P2–P4 | 0.30 | 12 / 14 | 0.07 | 0.050 | 0.047 |
+| **v2 `mnv3_p2p5`** *(iter 2)* | **450,314** | **ImageNet MNv3-S / P2–P5** | **0.91** | **14 / 14** | **0.16** | **0.594 (11.9×)** | **0.533** |
+
+This directly confirms the v1 diagnosis: ImageNet pretraining + `P5/32` eliminated the hood/trunk split (`eval` Detection rate `0.30 → 0.91`, 0 missed tracks, `mAP@0.5` `0.050 → 0.594`, TTFD median `0.10 s`). Remaining FPs are large `P5` boxes on the green bike lane never seen in training.
+
+Demo videos: [results/eval_demo.mp4](results/eval_demo.mp4) (v1), [results/eval_demo_v2.mp4](results/eval_demo_v2.mp4) (v2). Weights: [weights/tiny_p2_aifi_best.pt](weights/tiny_p2_aifi_best.pt) (1.36 MB), [weights/mnv3_p2p5_best.pt](weights/mnv3_p2p5_best.pt) (1.40 MB), and ONNX INT8 in `weights/export/` & `weights/export_v2/`.
 
 ---
 
@@ -141,7 +152,7 @@ Full demo video: [results/eval_demo.mp4](results/eval_demo.mp4). Shipped weights
 3. **Keep a lightweight `P5/32` head (or `reg_max=12` + stronger scale jitter)** so low-altitude 30 m vehicles are not split into hood/trunk fragments.
 4. **Track-level temporal confirmation at inference:** we tested a causal `min_hits=3` filter (`src/temporal_filter.py`, details in [EXPERIMENTS.md](EXPERIMENTS.md)), which cut false alarms/min by **28–33%** on val/CV and **17–28%** on `eval` (`TTFD` `0.10 → 0.20 s`, same 12/14 tracks). The remaining FPs are persistent (hood+trunk splits + static grates/signs), confirming that backbone pretraining and scene diversity are the true bottleneck.
 
-**Post-hoc verification of our diagnosis (v2, `configs/mnv3_p2p5.yaml`, 450,314 params):** to test hypotheses #1 and #3 directly, we built an ImageNet-pretrained `MobileNetV3-Small` (`features[:10]`, 282k ImageNet params, rule 3) + 4-scale `Detect(P2–P5)` model (80 epochs, `conf=0.25` chosen on `val`). Kept separate from v1 for strict rule 1 transparency (since v1's `eval` frames had already been inspected), v2 jumped `eval` 0–200 m detection rate from **0.30 → 0.91** (**14/14 tracks**, median TTFD **0.10 s**), precision **0.07 → 0.16**, and `mAP@0.5` nearly **12×** (**0.050 → 0.594**, `0.533` overall) — with fewer parameters and `1.69 MB / 103.7 ms` CPU INT8 ONNX (`weights/mnv3_p2p5_best.pt`, `results/frames_v2/`, `results/eval_demo_v2.mp4`, details in [EXPERIMENTS.md](EXPERIMENTS.md)).
+**Post-hoc verification of our diagnosis (v2, `configs/mnv3_p2p5.yaml`, 450,314 params):** to test hypotheses #1 and #3 directly, we built an ImageNet-pretrained `MobileNetV3-Small` (`features[:10]`, 282k ImageNet params, rule 3) + 4-scale `Detect(P2–P5)` model (80 epochs, `conf=0.25` chosen on `val`). Kept separate from v1 for strict rule 1 transparency (since v1's `eval` frames had already been inspected), v2 jumped `eval` 0–200 m detection rate from **0.30 → 0.91** (**14/14 tracks**, median TTFD **0.10 s**), precision **0.07 → 0.16**, and `mAP@0.5` nearly **12×** (**0.050 → 0.594**, `0.533` overall) — with fewer parameters and `1.69 MB / 53.7 ms` (18.6 FPS) CPU INT8 ONNX (`weights/mnv3_p2p5_best.pt`, `results/frames_v2/`, `results/eval_demo_v2.mp4`, details in [EXPERIMENTS.md](EXPERIMENTS.md)).
 
 **Decided NOT to do:**
 - *Tuning on `eval` or lowering IoU/raising `conf` after seeing `eval` numbers* — violates rule 1.

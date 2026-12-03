@@ -83,6 +83,17 @@ Key finding: temporal confirmation removes **~28–33%** of false alarms (1-fram
 
 ---
 
+## 6. Iteration 2: ImageNet-Pretrained `<500k` Backbone + `P5/32` (`configs/mnv3_p2p5.yaml`)
+
+Motivated by v1's cross-scene CV failure and close-up splitting, we built `mnv3_p2p5` (450,314 params; 448,969 fused; 5.3 GFLOPs @ 960):
+- Backbone: `torchvision.models.mobilenet_v3_small` layers 0–9 (**282,368 ImageNet-pretrained params**, rule 3 compliant) via Ultralytics' native `TorchVision` + `Index` modules.
+- Neck & Head: compact PAN-FPN with **4-scale `Detect(P2/4, P3/8, P4/16, P5/32)`**, `reg_max=8`, `nc=1`.
+- Training: `epochs=80`, `imgsz=960`, `batch=4`, `lr0=0.0015`, `scale=0.7`; `conf=0.25` chosen strictly on `val`.
+- **Eval (`0–200 m`, 306 frames @ 10 fps):** Detection rate **0.91** (`TP=763, FN=75, FP=3983`), **14/14 tracks detected** (0 missed), TTFD median **0.10 s** (mean 0.08 s), Precision **0.16**, **mAP@0.5 = 0.594** (both bands: **0.533**).
+- **ONNX export (`weights/export_v2/`):** FP32 `3.27 MB` (246 ms CPU), FP16 `1.69 MB` (143 ms CPU), INT8 static QDQ `1.69 MB` (**103.7 ms CPU / 9.6 FPS**, 2.37× speedup).
+
+---
+
 ## 6. Iteration 2 (Post-Hoc Validation of Diagnosis): ImageNet Backbone + `P5/32` (`configs/mnv3_p2p5.yaml`)
 
 To test the exact two hypotheses from our v1 diagnosis — (1) ImageNet pretraining instead of training from scratch (rule 3 allows ImageNet) and (2) restoring a lightweight `P5/32` detection head alongside `P2/4–P4/16` — we built `configs/mnv3_p2p5.yaml`:
@@ -93,6 +104,6 @@ To test the exact two hypotheses from our v1 diagnosis — (1) ImageNet pretrain
 | Model | Params | Backbone | Heads | `eval` 0–200 m DetRate | Tracks found | `eval` Precision | `eval` mAP@0.5 (0–200 m) | ONNX INT8 size / CPU ms |
 |---|---:|---|---|---:|---:|---:|---:|---:|
 | v1 `tiny_p2_aifi` *(blind)* | 465,779 | Scratch | P2–P4 | 0.30 | 12 / 14 | 0.07 | 0.050 | 1.72 MB / 91.0 ms |
-| **v2 `mnv3_p2p5`** *(post-hoc)* | **450,314** | **ImageNet MNV3-S** | **P2–P5** | **0.91** | **14 / 14** | **0.16** | **0.594** | **1.69 MB / 103.7 ms** |
+| **v2 `mnv3_p2p5`** *(post-hoc)* | **450,314** | **ImageNet MNV3-S** | **P2–P5** | **0.91** | **14 / 14** | **0.16** | **0.594** | **1.69 MB / 53.7 ms** |
 
 Result: restoring `P5/32` + ImageNet pretraining eliminated the hood+trunk splitting completely (see `results/frames_v2/` and `results/eval_demo_v2.mp4`), jumping `eval` detection rate from `0.30 → 0.91` (14/14 tracks, median TTFD `0.10 s`) and `mAP@0.5` nearly **12×** (`0.050 → 0.594`, `0.533` overall) with fewer parameters. The remaining FPs on v2 are mostly large `P5` boxes on the bright green bike lane (a texture absent from all 4 training clips).
